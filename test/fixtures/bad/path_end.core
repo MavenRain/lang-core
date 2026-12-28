@@ -1,0 +1,4 @@
+def Bool : Type := quot (cell {f, t}) by Tags
+def falseVal : Bool := make Bool f
+def trueVal : Bool := make Bool t
+def bad : Path Bool falseVal trueVal := refl

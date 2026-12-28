@@ -1,0 +1,17 @@
+# Pure cubical and F1 batch regression manifest for langc check --manifest
+refuse:NAME_UNKNOWN syntax.core
+fmt tw2.core
+ok binders.core
+ok layout.core
+ok query-tree.core
+ok tw2.core
+ok suffix.core
+ok image.core
+ok extremes.core
+ok twisted.core
+ok univalence.core
+ok local.core
+refuse:NAME_UNKNOWN bad/unknown.core
+refuse:PATH_BOUNDARY bad/path_end.core
+refuse:TYPE_MISMATCH bad/type_mismatch.core
+refuse:PARSE_EXPECT bad/parse.core

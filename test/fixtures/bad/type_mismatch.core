@@ -1,0 +1,2 @@
+def Bool : Type := quot (cell {f, t}) by Tags
+def bad : I := make Bool f
