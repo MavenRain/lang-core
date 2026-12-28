@@ -29,5 +29,8 @@ CORE_LDFLAGS = $(CORE_LIBS) -lpthread
 core-libs:
 	$(MAKE) -C $(LANG_CORE) libs
 
-$(CORE_LIBS):
-	$(MAKE) -C $(LANG_CORE) libs
+# Serialize all archive targets through a single phony sub-make so `make -j`
+# invokes `$(MAKE) -C $(LANG_CORE) libs` once (compatible with GNU Make 3.81+).
+# The empty recipe forces Make to re-stat each archive after `core-libs` runs
+# without relinking dependents when archive timestamps are unchanged.
+$(CORE_LIBS): core-libs ;
