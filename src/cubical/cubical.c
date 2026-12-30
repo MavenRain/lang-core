@@ -130,6 +130,7 @@ static Term equivalence(Kernel *k, Binding *env, Expr *e) {
     Value *goal = field_type(k, type, v, field);
     v->as.equiv->field[field] = evaluate(k, env, e->as.cube.args[field], goal).value;
   }
+  v->stamp = k->stamp;
   return (Term){type, v};
 }
 

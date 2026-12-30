@@ -2,13 +2,18 @@
 TCC ?= tcc
 TCC_AR ?= $(TCC) -ar
 CLANG ?= clang
+AR ?= ar
 CFLAGS ?= -std=c99 -Wall -Werror
 CLANG_CFLAGS = -std=c99 -Wall -Wextra -Werror -Wno-unused-parameter -O1 -g -fsanitize=address,undefined
+CLANG_FAST_CFLAGS = -std=c99 -Wall -Werror -O3 -flto -mcpu=native
 
 BUILD = build
 OBJ = $(BUILD)/obj
+FAST = $(BUILD)/fast
+FAST_OBJ = $(FAST)/obj
 SQLDIR = $(BUILD)/sqlite
 SQLITE_OBJ = $(SQLDIR)/sqlite3.o
+FAST_SQLITE_OBJ = $(FAST)/sqlite3.o
 SQLFLAGS = -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 \
            -DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_DISABLE_INTRINSIC -DSQLITE_WITHOUT_ZONEMALLOC
 
@@ -45,16 +50,32 @@ NET_OBJS = $(patsubst src/%.c,$(OBJ)/%.o,$(NET_SRCS))
 LIBS = $(BUILD)/libsqlite3.a $(BUILD)/libcore_lang.a $(BUILD)/libcore_store.a \
        $(BUILD)/libcore_zk.a $(BUILD)/libcore_surface.a $(BUILD)/libcore_net.a
 
+FAST_LANG_OBJS = $(patsubst src/%.c,$(FAST_OBJ)/%.o,$(LANG_SRCS))
+FAST_STORE_OBJS = $(patsubst src/%.c,$(FAST_OBJ)/%.o,$(STORE_SRCS))
+FAST_ZK_OBJS = $(patsubst src/%.c,$(FAST_OBJ)/%.o,$(ZK_SRCS))
+FAST_SURFACE_OBJS = $(patsubst src/%.c,$(FAST_OBJ)/%.o,$(SURFACE_SRCS))
+FAST_NET_OBJS = $(patsubst src/%.c,$(FAST_OBJ)/%.o,$(NET_SRCS))
+
+FAST_LIBS = $(FAST)/libsqlite3.a $(FAST)/libcore_lang.a $(FAST)/libcore_store.a \
+            $(FAST)/libcore_zk.a $(FAST)/libcore_surface.a $(FAST)/libcore_net.a
+
 CORE_LINK = $(BUILD)/libcore_surface.a $(BUILD)/libcore_zk.a $(BUILD)/libcore_store.a \
             $(BUILD)/libcore_lang.a $(BUILD)/libsqlite3.a -lpthread
 
-.PHONY: all libs check check-fast check-full check-clang clean
+FAST_CORE_LINK = $(FAST)/libcore_surface.a $(FAST)/libcore_zk.a $(FAST)/libcore_store.a \
+                 $(FAST)/libcore_lang.a $(FAST)/libsqlite3.a -lpthread
+
+.PHONY: all libs fast-libs release check check-fast check-full check-clang clean
 
 all: libs $(BUILD)/langc
 
 libs: $(LIBS)
 
-$(BUILD) $(SQLDIR) $(OBJ)/front $(OBJ)/cubical $(OBJ)/store $(OBJ)/zk $(OBJ)/surface $(OBJ)/net $(BUILD)/test $(BUILD)/test/net:
+fast-libs: $(FAST_LIBS)
+
+release: fast-libs $(BUILD)/langc-fast
+
+$(BUILD) $(SQLDIR) $(OBJ)/front $(OBJ)/cubical $(OBJ)/store $(OBJ)/zk $(OBJ)/surface $(OBJ)/net $(FAST) $(FAST_OBJ)/front $(FAST_OBJ)/cubical $(FAST_OBJ)/store $(FAST_OBJ)/zk $(FAST_OBJ)/surface $(FAST_OBJ)/net $(BUILD)/test $(BUILD)/test/net:
 	mkdir -p $@
 
 $(SQLDIR)/sqlite3.c $(SQLDIR)/sqlite3.h: vendor/sqlite-3540100.zip | $(SQLDIR)
@@ -96,6 +117,42 @@ $(BUILD)/libcore_net.a: $(NET_OBJS)
 
 $(BUILD)/langc: src/main.c $(LIBS) $(HEADERS) Makefile
 	$(TCC) $(CFLAGS) $(INC) -o $@ src/main.c $(CORE_LINK)
+
+$(FAST_SQLITE_OBJ): $(SQLDIR)/sqlite3.c $(SQLDIR)/sqlite3.h Makefile | $(FAST)
+	$(CLANG) -std=c99 -O3 -w $(SQLFLAGS) -c -o $@ $<
+
+$(FAST)/libsqlite3.a: $(FAST_SQLITE_OBJ)
+	rm -f $@
+	$(AR) rcs $@ $<
+
+$(FAST_OBJ)/net/%.o: src/net/%.c $(HEADERS) Makefile | $(FAST_OBJ)/net
+	$(CLANG) $(CLANG_FAST_CFLAGS) $(INC) -Iinclude/core_net -c -o $@ $<
+
+$(FAST_OBJ)/%.o: src/%.c $(HEADERS) $(SQLDIR)/sqlite3.h Makefile | $(FAST_OBJ)/front $(FAST_OBJ)/cubical $(FAST_OBJ)/store $(FAST_OBJ)/zk $(FAST_OBJ)/surface $(FAST_OBJ)/net
+	$(CLANG) $(CLANG_FAST_CFLAGS) $(INC) -c -o $@ $<
+
+$(FAST)/libcore_lang.a: $(FAST_LANG_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $(FAST_LANG_OBJS)
+
+$(FAST)/libcore_store.a: $(FAST_STORE_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $(FAST_STORE_OBJS)
+
+$(FAST)/libcore_zk.a: $(FAST_ZK_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $(FAST_ZK_OBJS)
+
+$(FAST)/libcore_surface.a: $(FAST_SURFACE_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $(FAST_SURFACE_OBJS)
+
+$(FAST)/libcore_net.a: $(FAST_NET_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $(FAST_NET_OBJS)
+
+$(BUILD)/langc-fast: src/main.c $(FAST_LIBS) $(HEADERS) Makefile
+	$(CLANG) $(CLANG_FAST_CFLAGS) $(INC) -o $@ src/main.c $(FAST_CORE_LINK)
 
 # Unit tests (fast tier)
 $(BUILD)/test/sha3: test/sha3.c $(BUILD)/libcore_lang.a | $(BUILD)/test

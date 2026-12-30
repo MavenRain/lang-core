@@ -154,8 +154,10 @@ static Value *under(Kernel *k, Value *v, Assignment *env) {
       res = apply(k, x, y, z);
       if (v->as.app.arg_type && res->kind == NEUTRAL_APP && !res->as.app.path &&
           x->kind != FUNCTION && !(x->kind == SWAPPED && x->as.swap.path) &&
-          x->kind != TWISTED)
+          x->kind != TWISTED) {
         res->as.app.arg_type = substitute(k, v->as.app.arg_type, env);
+        res->stamp = k->stamp;
+      }
       return v->as.app.index ? reduce_index(k, res) : res;
     }
     case TWISTED_TYPE: case PATH_TYPE:
@@ -183,6 +185,7 @@ static Value *under(Kernel *k, Value *v, Assignment *env) {
       x = equiv_value(k, substitute(k, v->as.equiv->type, env));
       for (field = FORWARD; field < EQ_FIELDS; field++)
         x->as.equiv->field[field] = substitute(k, v->as.equiv->field[field], env);
+      x->stamp = k->stamp;
       return x;
     }
     case PROJECTION:
@@ -196,6 +199,7 @@ static Value *under(Kernel *k, Value *v, Assignment *env) {
       y = substitute(k, v->as.chart.value, env);
       z = chart(k, x, y);
       z->as.chart.tube = substitute(k, v->as.chart.tube, env);
+      z->stamp = k->stamp;
       return z;
     case GLUE_TYPE: return glue_type(restrict_glue(k, v, env));
     case GLUED: case UNGLUED:
@@ -336,6 +340,8 @@ static int equal(Kernel *k, Value *type, Value *a, Value *b) {
     Value *ev = a->kind == EQUIVALENCE ? a : b;
     Value *et = ev->as.equiv->type;
     EquivField field;
+    if (a->kind == EQUIVALENCE && b->kind == EQUIVALENCE &&
+        !convert(k, a->as.equiv->type, b->as.equiv->type)) return 0;
     for (field = FORWARD; field < EQ_FIELDS; field++)
       if (!convert_at(k, field_type(k, et, ev, field),
                       equiv_field(k, a, field), equiv_field(k, b, field))) return 0;
@@ -402,6 +408,7 @@ static int equal(Kernel *k, Value *type, Value *a, Value *b) {
     case GLUE_TYPE: case GLUED: case UNGLUED:
     case EQUIV_KAN: case COMPOSITION: case COERCION:
       return a->as.kan.dir == b->as.kan.dir &&
+             (!a->as.kan.walls == !b->as.kan.walls) &&
              convert(k, a->as.kan.type, b->as.kan.type) &&
              convert(k, a->as.kan.base, b->as.kan.base) &&
              same_system(k, a->as.kan.walls, b->as.kan.walls);

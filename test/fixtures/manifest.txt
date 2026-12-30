@@ -11,7 +11,13 @@ ok extremes.core
 ok twisted.core
 ok univalence.core
 ok local.core
+ok soundness.core
 refuse:NAME_UNKNOWN bad/unknown.core
 refuse:PATH_BOUNDARY bad/path_end.core
 refuse:TYPE_MISMATCH bad/type_mismatch.core
 refuse:PARSE_EXPECT bad/parse.core
+refuse:PATH_BOUNDARY bad/false_field.core
+refuse:PATH_BOUNDARY bad/bad_erase.core
+refuse:PATH_BOUNDARY bad/equiv_kan_mix.core
+refuse:PATH_BOUNDARY bad/bad_prop.core
+refuse:GLUE_BASE bad/glue_base_mismatch.core

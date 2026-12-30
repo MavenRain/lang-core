@@ -68,8 +68,50 @@ static void fixture(const char *path, void (*test)(Kernel *)) {
   free_program(&program);
 }
 
+static void soundness_invariants(Kernel *k) {
+  Value *bit = get("Bit").value;
+  Value *start = get("start").value;
+  Value *swap = get("swap").value;
+  Value *x_glue = get("xGlue").value;
+  Value *ua_start = ua(k, start->as.equiv->type, start);
+  Value *i = fresh(k), *j = fresh(k), *m = fresh(k);
+  Value *data = apply(k, ua_start, i, NULL);
+  Value *wall_tube = line(k, i, apply(k, x_glue, i, NULL));
+  System *walls = wall(k, equation(k, j, &zero, NULL), wall_tube, NULL);
+  Value *moved = kan_glue(k, data, i, walls, bit, TO_ZERO);
+  Assignment on_wall = {j, &zero, NULL, 0};
+  Value *at_wall = substitute(k, moved, &on_wall);
+  Value *want_wall = apply(k, x_glue, &zero, NULL);
+  Value *im = lattice(k, JOIN, i, m);
+  Value *data_p = apply(k, ua_start, im, NULL);
+  Value *wall_p_tube = line(k, i, apply(k, x_glue, im, NULL));
+  System *walls_p = wall(k, equation(k, j, &zero, NULL), wall_p_tube, NULL);
+  Value *moved_p = kan_glue(k, data_p, i, walls_p, bit, TO_ZERO);
+  Value *at_wall_p = substitute(k, moved_p, &on_wall);
+  Value *end_p = apply(k, ua_start, m, NULL);
+  Value *id_eq = identity_equiv(k, bit, universe(k, 0));
+  Assignment noop = {fresh(k), &zero, NULL, 0};
+  Value *sub_eq;
+  EquivField f;
+  /* Bug 1a: moving kan_glue with total target chart must hold the wall endpoint. */
+  check(convert(k, at_wall, want_wall), "kan_glue moving walls must match target wall endpoint");
+  /* Bug 1b: moving kan_glue with partial target charts must hold wall base via still proof. */
+  check(convert(k, unglue(k, end_p, at_wall_p), bit),
+        "kan_glue partial target must hold wall ambient base");
+  /* Bug 2: every constructed or substituted EQUIVALENCE must satisfy v->stamp >= field->stamp. */
+  for (f = FORWARD; f < EQ_FIELDS; f++) {
+    check(swap->stamp >= swap->as.equiv->field[f]->stamp, "equivalence stamp must cover all fields");
+    check(id_eq->stamp >= id_eq->as.equiv->field[f]->stamp, "identity_equiv stamp must cover all fields");
+  }
+  noop.key = i;
+  sub_eq = substitute(k, swap, &noop);
+  for (f = FORWARD; f < EQ_FIELDS; f++)
+    check(sub_eq->stamp >= sub_eq->as.equiv->field[f]->stamp, "substituted equivalence stamp must cover all fields");
+}
+
 int main(void) {
   fixture("test/fixtures/twisted.core", points);
-  puts("cubical: Tw[2] three points, swap, asymmetric paths ok");
+  fixture("test/fixtures/soundness.core", soundness_invariants);
+  puts("cubical: Tw[2] three points, swap, asymmetric paths, kan_glue walls, stamp invariant ok");
   return 0;
 }

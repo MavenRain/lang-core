@@ -9,7 +9,9 @@
 ## Verification Gates
 
 - Fast loop (after every edit): `make check-fast` (builds with TinyCC `-std=c99 -Wall -Werror`, runs 16 C99 unit/integration binaries and `build/langc check --manifest test/fixtures/manifest.txt`).
+- Optimized release lane: `make release` (builds `build/fast/lib*.a` and `build/langc-fast` with Clang `-O3 -flto -mcpu=native` for ~10x faster FRI/WHIR proving; keep TinyCC `make all` as the fast dev compiler).
 - Release / pre-merge gate: `make check-full` (adds real FRI `LCF1` and recursive WHIR `LCW1` prove/verify + mutation refusal, plus Clang `-std=c99 -Wall -Wextra -Werror -fsanitize=address,undefined`).
+- Multi-step gates: prefer `gate-run --dir /Users/oobi/Documents/lang-core --make check-fast release check-full` over chaining shell commands.
 
 ## Authoring Conventions
 

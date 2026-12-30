@@ -22,6 +22,7 @@ Value *identity_equiv(Kernel *k, Value *a, Value *level) {
   fields[FORWARD] = fields[INVERSE] = bind_value(k, FUNCTION, a, x, x);
   fields[SECTION] = fields[RETRACT] = bind_value(k, FUNCTION, a, x, constant(k, x));
   fields[COHERENCE] = bind_value(k, FUNCTION, a, x, constant(k, constant(k, x)));
+  v->stamp = k->stamp;
   return v;
 }
 

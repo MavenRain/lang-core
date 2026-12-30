@@ -1,6 +1,11 @@
 #include "field.h"
+#include <stdlib.h>
 
 #define EPS UINT64_C(0xffffffff)
+
+#if defined(__SIZEOF_INT128__)
+__extension__ typedef unsigned __int128 u128;
+#endif
 
 F residue(int64_t a) {
   return a < 0 ? PRIME + (F)a : (F)a;
@@ -17,10 +22,17 @@ F fsub(F a, F b) {
   return a < b ? diff-EPS : diff;
 }
 
-/* Portable 32-bit limbs. A product has words lo, hi (little endian).
- * Since 2^64 = 2^32-1 and 2^96 = -1 in F, the two high limbs
- * reduce without a host integer wider than uint64_t. */
+/* Goldilocks multiplication mod 2^64 - 2^32 + 1.
+ * Since 2^64 = 2^32-1 and 2^96 = -1 in F, the high 64 bits reduce
+ * directly. Use 128-bit multiply when the host C compiler provides it
+ * (Clang/GCC release lane) and keep portable 32-bit limbs for TinyCC. */
 F fmul(F a, F b) {
+#if defined(__SIZEOF_INT128__)
+  u128 p = (u128)a * b;
+  F lo = (F)p, hi = (F)(p >> 64);
+  if (lo >= PRIME) lo -= PRIME;
+  return fadd(fsub(lo, hi >> 32), (hi & EPS)*EPS);
+#else
   F a0 = a & EPS, a1 = a >> 32, b0 = b & EPS, b1 = b >> 32;
   F p = a0*b0, q = a0*b1, r = a1*b0;
   F carry = (p >> 32) + (q & EPS) + (r & EPS);
@@ -28,6 +40,7 @@ F fmul(F a, F b) {
   F hi = a1*b1 + (q >> 32) + (r >> 32) + (carry >> 32);
   if (lo >= PRIME) lo -= PRIME;
   return fadd(fsub(lo, hi >> 32), (hi & EPS)*EPS);
+#endif
 }
 
 F fpow(F a, F exponent) {
@@ -124,8 +137,9 @@ static void twist(F *v, unsigned n, F initial, F ratio) {
 }
 
 void fft(F *v, unsigned n, F offset, int inverse) {
-  unsigned i, j, half;
+  unsigned i, j, half, tw_cap = 0;
   F root = root_of(n);
+  F *tw = NULL;
   if (inverse) root = finv(root);
   else if (offset != 1) twist(v,n,1,offset);
   for (i = 1, j = 0; i < n; i++) {
@@ -138,19 +152,44 @@ void fft(F *v, unsigned n, F offset, int inverse) {
       v[j] = t;
     }
   }
-  for (half = 1; half < n; half <<= 1) {
-    unsigned width = half << 1;
-    F step = fpow(root,(n/2)/half);
-    for (i = 0; i < n; i += width) {
-      F factor = 1;
-      for (j = i; j < i+half; j++) {
-        F a = v[j], b = fmul(v[j+half],factor);
-        v[j] = fadd(a,b);
-        v[j+half] = fsub(a,b);
-        factor = fmul(factor,step);
-      }
-      if (width == n) break;
+  if (n >= 8) {
+    tw_cap = n >> 2;
+    if (tw_cap > 65536u) tw_cap = 65536u;
+    tw = malloc((size_t)tw_cap * sizeof(F));
+  }
+  if (n >= 2) {
+    for (i = 0; i < n; i += 2) {
+      F a = v[i], b = v[i+1];
+      v[i] = fadd(a,b);
+      v[i+1] = fsub(a,b);
     }
   }
+  for (half = 2; half < n; half <<= 1) {
+    unsigned width = half << 1;
+    F step = fpow(root,(n/2)/half);
+    if (tw && half <= tw_cap && width < n) {
+      tw[0] = 1;
+      for (j = 1; j < half; j++) tw[j] = fmul(tw[j-1],step);
+      for (i = 0; i < n; i += width) {
+        for (j = 0; j < half; j++) {
+          F a = v[i+j], b = fmul(v[i+j+half],tw[j]);
+          v[i+j] = fadd(a,b);
+          v[i+j+half] = fsub(a,b);
+        }
+      }
+    } else {
+      for (i = 0; i < n; i += width) {
+        F factor = 1;
+        for (j = i; j < i+half; j++) {
+          F a = v[j], b = fmul(v[j+half],factor);
+          v[j] = fadd(a,b);
+          v[j+half] = fsub(a,b);
+          factor = fmul(factor,step);
+        }
+        if (width == n) break;
+      }
+    }
+  }
+  free(tw);
   if (inverse) twist(v,n,finv(n),finv(offset));
 }

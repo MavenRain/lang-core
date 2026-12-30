@@ -19,20 +19,24 @@ Running `make all` compiles six static libraries under `build/` plus a reference
 
 ```sh
 make all         # Build all 6 static archives + reference build/langc (~2s with TinyCC)
+make release     # Build Clang -O3 -flto -mcpu=native archives (build/fast/) + build/langc-fast (~10x faster ZK prover)
 make check-fast  # Run 16 C99 unit/integration tests + batch fixture manifest (~4.5s)
 make check-full  # Adds real FRI + recursive WHIR prove/verify + Clang -Wall -Wextra -Werror ASan/UBSan
 ```
 
 ## Creating a Consumer Language
 
-Scaffold a new consumer repository with the proof-driven `errand-lang` tool:
+New cubical, store, ZK, MCP, or networking languages should standardize on `lang-core` rather than copying compiler, SQLite, or `kit.lang` sources into each repository. Scaffold a new consumer repository with the proof-driven `errand-lang` tool:
 
 ```sh
 langc run tools/new_lang.lang main demo /path/to/demo-lang /Users/oobi/Documents/lang-core
 make -C /path/to/demo-lang check-fast
+make -C /path/to/demo-lang release
 ```
 
 Consumer languages set `CoreConfig` (unique language name, SQLite `application_id`, schema strings, proof domain labels, and 4-byte proof magics) and optionally implement `CoreDomain` (`include/core_domain.h`) to register custom bracketed syntax, typing/normalization rules, concrete observations, and ZK circuit gates without duplicating any compiler, store, ZK, or MCP code.
+
+Scaffolded repositories intentionally omit `.github/FUNDING.yml` so they inherit the account-wide `MavenRain/.github/FUNDING.yml` once sponsorships are enabled via GitHub repository settings or GraphQL.
 
 ## License
 

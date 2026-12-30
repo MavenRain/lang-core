@@ -1,0 +1,33 @@
+-- Positive cubical soundness regression laws:
+-- neutral Equiv cast, Glue regularity with abstract Equiv, nested hcomp Type,
+-- opaque faces, Glue over Type (false-law.rumor endpoints), and Tw[2] transport.
+def Bit : Type := quot (cell {zero, one}) by Tags
+def b0 : Bit := make Bit zero
+def b1 : Bit := make Bit one
+def flip : Bit -> Bit := fold Bit Bit {zero => b1, one => b0}
+def swap : Equiv [Bit, Bit] := equiv [Bit, Bit] flip flip (fun (x : Bit) => refl) (fun (x : Bit) => refl) (fun (x : Bit) => refl)
+def start : Equiv [I -> Type, Type] := equiv [I -> Type, Type] (fun (u : I -> Type) => u i0) (fun (a : Type) => fun (s : I) => a) (fun (u : I -> Type) => fun (i : I) => fun (s : I) => u (meet i s)) (fun (a : Type) => refl) (fun (u : I -> Type) => refl)
+def xGlue : (i : I) -> (ua [start]) i := fun (i : I) => glue [Type] {i = i0 => start : (fun (s : I) => (ua [swap]) s), i = i1 => idEquiv [Type] : Bit} Bit
+def yGlue : (i : I) -> (ua [start]) i := fun (i : I) => glue [Type] {i = i0 => start : (fun (s : I) => Bit), i = i1 => idEquiv [Type] : Bit} Bit
+def famGlue : Path Type1 (Path (I -> Type) (fun (s : I) => (ua [swap]) s) (fun (s : I) => Bit)) (Path Type Bit Bit) := fun (i : I) => Path ((ua [start]) i) (xGlue i) (yGlue i)
+def twFam : TwPath [Type1] (Path (I -> Type) (fun (s : I) => (ua [swap]) s) (fun (s : I) => Bit)) (Path Type Bit Bit) := twist [Path Type Bit Bit] famGlue refl
+def qGlue : Path (I -> Type) (fun (s : I) => (ua [swap]) s) (fun (s : I) => Bit) := transport (swap [twFam]) refl
+def test glueWallsLhs : Path Bit (transport (fun (k : I) => qGlue k i1) (transport (fun (s : I) => (ua [swap]) s) b1)) b1 := refl
+def test glueWallsRhs : Path Bit (transport (fun (s : I) => Bit) (transport (fun (k : I) => qGlue k i0) b1)) b1 := refl
+def castSection : (A : Type) -> (B : Type) -> (X : Type) -> (P : Path Type X (Equiv [A, B])) -> (x : X) -> (a : A) -> Path A ((inverse [transport P x]) ((forward [transport P x]) a)) a := fun (A : Type) => fun (B : Type) => fun (X : Type) => fun (P : Path Type X (Equiv [A, B])) => fun (x : X) => section [transport P x]
+def regFam : (A : Type) -> (B : Type) -> (e : Equiv [A, B]) -> (m : I) -> (k : I) -> (j : I) -> Type := fun (A : Type) => fun (B : Type) => fun (e : Equiv [A, B]) => fun (m : I) => fun (k : I) => fun (j : I) => Glue [B] {m = i0 => e, k = i1 & j = i1 => e}
+def regMoved : (A : Type) -> (B : Type) -> (e : Equiv [A, B]) -> (m : I) -> (k : I) -> Glue [B] {m = i0 => e} -> regFam A B e m k i1 := fun (A : Type) => fun (B : Type) => fun (e : Equiv [A, B]) => fun (m : I) => fun (k : I) => fun (x : Glue [B] {m = i0 => e}) => transport (fun (j : I) => regFam A B e m k j) x
+def test regZero : (A : Type) -> (B : Type) -> (e : Equiv [A, B]) -> (m : I) -> (x : Glue [B] {m = i0 => e}) -> Path (Glue [B] {m = i0 => e}) (regMoved A B e m i0 x) x := fun (A : Type) => fun (B : Type) => fun (e : Equiv [A, B]) => fun (m : I) => fun (x : Glue [B] {m = i0 => e}) => refl
+def test regOneM0 : (A : Type) -> (B : Type) -> (e : Equiv [A, B]) -> (x : A) -> Path A (regMoved A B e i0 i1 x) x := fun (A : Type) => fun (B : Type) => fun (e : Equiv [A, B]) => fun (x : A) => refl
+def test regOneM1 : (A : Type) -> (B : Type) -> (e : Equiv [A, B]) -> (x : B) -> Path A (regMoved A B e i1 i1 x) ((inverse [e]) x) := fun (A : Type) => fun (B : Type) => fun (e : Equiv [A, B]) => fun (x : B) => refl
+def box1 : (q : Path Type Bit Bit) -> (i : I) -> Type := fun (q : Path Type Bit Bit) => fun (i : I) => hcomp Type {i = i0 => fun (t : I) => q t} ((ua [swap]) i)
+def box2 : (q : Path Type Bit Bit) -> (i : I) -> Type := fun (q : Path Type Bit Bit) => fun (i : I) => hcomp Type {i = i0 => fun (t : I) => (ua [swap]) t, i = i1 => fun (t : I) => q t} (box1 q i)
+def test box1Refl : Path Bit (transport (box1 refl) b0) b1 := refl
+def test box1Swap : Path Bit (transport (box1 (ua [swap])) b0) b0 := refl
+def test box2Refl : Path Bit (transport (box2 refl) b0) b0 := refl
+def test box2Swap : Path Bit (transport (box2 (ua [swap])) b0) b0 := refl
+def opaqueG : (i : I) -> Type := fun (i : I) => Glue [Bit] {i = i0 => swap}
+def opaqueTr : (f : I -> I) -> opaqueG (f i0) -> opaqueG (f i1) := fun (f : I -> I) => fun (x : opaqueG (f i0)) => transport (fun (i : I) => opaqueG (f i)) x
+def test opaqueId : Path Bit (opaqueTr (fun (i : I) => i) b0) b1 := refl
+def test opaqueC0 : Path Bit (opaqueTr (fun (i : I) => i0) b0) b0 := refl
+def test opaqueC1 : Path Bit (opaqueTr (fun (i : I) => i1) b0) b0 := refl

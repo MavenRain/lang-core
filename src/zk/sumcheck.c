@@ -9,11 +9,19 @@ static E seventh(E x) {
 }
 
 static E weighted(E x, RecWeight w) {
+  int zero_h;
   if (eeq(x,base(0))) return base(0);
+  zero_h = eeq(w.seventh,base(0));
+  if (zero_h && eeq(w.linear,base(0))) return base(0);
   if (!x.c[1] && !x.c[2]) {
-    F a = x.c[0], cube = fmul(fmul(a,a),a);
-    return eadd(scale(w.linear,a),scale(w.seventh,fmul(fmul(cube,cube),a)));
+    F a = x.c[0];
+    if (zero_h) return scale(w.linear,a);
+    {
+      F cube = fmul(fmul(a,a),a);
+      return eadd(scale(w.linear,a),scale(w.seventh,fmul(fmul(cube,cube),a)));
+    }
   }
+  if (zero_h) return emul(w.linear,x);
   return eadd(emul(w.linear,x),emul(w.seventh,seventh(x)));
 }
 

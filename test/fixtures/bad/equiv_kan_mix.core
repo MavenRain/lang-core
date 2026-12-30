@@ -1,0 +1,2 @@
+-- Transport EQUIV_KAN and hcomp EQUIV_KAN must not compare equal.
+def eqMix : (A : Type) -> (B : Type) -> (p : Path Type A B) -> (u : I -> Equiv [A, B]) -> (i : I) -> Path (Equiv [A, B]) (transport (fun (k : I) => Equiv [A, p k]) (idEquiv [A])) (hcomp (Equiv [A, B]) {i = i0 => u} (u i0)) := fun (A : Type) => fun (B : Type) => fun (p : Path Type A B) => fun (u : I -> Equiv [A, B]) => fun (i : I) => refl

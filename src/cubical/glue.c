@@ -65,7 +65,8 @@ Value *unglue(Kernel *k, Value *data, Value *v) {
   Value *out;
   if (!data->as.kan.walls) return v;
   if (data->as.kan.base) return image(k, data->as.kan.base, v);
-  if (v->kind == GLUED) return v->as.kan.base;
+  if (v->kind == GLUED && (v->as.kan.type == data || convert(k, v->as.kan.type, data)))
+    return v->as.kan.base;
   out = node(k, UNGLUED);
   out->as.kan.type = data;
   out->as.kan.base = v;
@@ -144,7 +145,7 @@ static int persistence(Kernel *k, Assignment *face, Value *i) {
 
 Value *kan_glue(Kernel *k, Value *data, Value *i, System *walls, Value *base, Direction dir) {
   Value *start = data, *end = data, *cap, *result;
-  System *s, *fixed = NULL, *lower = NULL, *parts = NULL, *proofs = NULL;
+  System *s, *fixed = NULL, *held = NULL, *lower = NULL, *parts = NULL, *proofs = NULL;
   int moving = i != NULL;
   if (moving) {
     Assignment from = {i, origin(dir), NULL, 0}, to = {i, target(dir), NULL, 0};
@@ -161,7 +162,9 @@ Value *kan_glue(Kernel *k, Value *data, Value *i, System *walls, Value *base, Di
     Value *c = s->tube, *local, *x, *lift;
     int keep = persistence(k, s->face, i);
     if (keep < 0) {
-      Value *v = node(k, COERCION);
+      Value *v;
+      if (walls) return dependent_comp(k, line(k, i, data), walls, base, dir);
+      v = node(k, COERCION);
       v->as.kan.type = line(k, i, data);
       v->as.kan.base = base;
       v->as.kan.dir = dir;
@@ -176,6 +179,11 @@ Value *kan_glue(Kernel *k, Value *data, Value *i, System *walls, Value *base, Di
   }
   result = dependent_comp(k, line(k, i, data->as.kan.type), lower, cap, dir);
   if (!moving) return glue(k, data, fixed, result);
+  for (s = walls; s; s = s->next) {
+    Value *at_end = apply(k, s->tube, target(dir), NULL);
+    fixed = wall(k, s->face, at_end, fixed);
+    held = wall(k, s->face, at_end, held);
+  }
   if (!end->as.kan.walls) return result;
   if (end->as.kan.base)
     return extend_fiber(k, end->as.kan.base, result, fixed, 0).element;
@@ -185,6 +193,8 @@ Value *kan_glue(Kernel *k, Value *data, Value *i, System *walls, Value *base, Di
     parts = wall(k, s->face, fiber.element, parts);
     proofs = wall(k, s->face, fiber.proof, proofs);
   }
+  for (s = held; s; s = s->next)
+    proofs = wall(k, s->face, constant(k, substitute(k, result, s->face)), proofs);
   /* The proofs run from the chosen images to the tentative result.
    * Fill from one to zero to obtain a base agreeing on all target faces. */
   result = hcomp(k, end->as.kan.type, proofs, result, TO_ZERO);

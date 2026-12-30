@@ -1,0 +1,7 @@
+-- Partial glue element whose forward image disagrees with the ambient base must be refused.
+def Bit : Type := quot (cell {zero, one}) by Tags
+def b0 : Bit := make Bit zero
+def b1 : Bit := make Bit one
+def flip : Bit -> Bit := fold Bit Bit {zero => b1, one => b0}
+def swap : Equiv [Bit, Bit] := equiv [Bit, Bit] flip flip (fun (x : Bit) => refl) (fun (x : Bit) => refl) (fun (x : Bit) => refl)
+def badGlue : (i : I) -> Glue [Bit] {i = i0 => swap} := fun (i : I) => glue [Bit] {i = i0 => swap : b0} b0

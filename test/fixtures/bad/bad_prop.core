@@ -1,0 +1,3 @@
+-- A two-element quotient is not a proposition.
+def Bit : Type := quot (cell {zero, one}) by Tags
+def badProp : isProp [Bit] := fun (x : Bit) => fun (y : Bit) => refl

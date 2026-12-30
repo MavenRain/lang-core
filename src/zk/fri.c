@@ -21,8 +21,9 @@ void batch_weights(Batch *b, Hash *state, const Evaluations *evals) {
 /* Combining evaluations at z and at g*z binds both the current and
  * shifted accumulator. The affine factor restores the degree lost in
  * division. The independent last column hides the folding transcript. */
-E deep_value(const Batch *b, F x, const F *w, const F *a, const F *q) {
-  E sum = b->constant, other, batch, pt = base(x);
+static E deep_value_inv(const Batch *b, F x, const F *w, const F *a, const F *q,
+                        E inv_z, E inv_shifted) {
+  E sum = b->constant, other, batch;
   unsigned i;
   for (i = 0; i < MAIN; i++) sum = eadd(sum,scale(b->weight[i],w[i]));
   for (i = 0; i < AUX; i++)
@@ -30,8 +31,13 @@ E deep_value(const Batch *b, F x, const F *w, const F *a, const F *q) {
   for (i = 0; i < PARTS; i++)
     sum = eadd(sum,emul(b->weight[MAIN+AUX+i],load_ext(q+3*i)));
   other = emul(b->weight[DEEP],esub(load_ext(a+3*SUM),b->next));
-  batch = eadd(emul(sum,einv(esub(pt,b->z))),emul(other,einv(esub(pt,b->shifted))));
+  batch = eadd(emul(sum,inv_z),emul(other,inv_shifted));
   return eadd(load_ext(q+3*MASK),emul(batch,eadd(base(1),scale(b->eta,x))));
+}
+
+E deep_value(const Batch *b, F x, const F *w, const F *a, const F *q) {
+  E pt = base(x);
+  return deep_value_inv(b,x,w,a,q,einv(esub(pt,b->z)),einv(esub(pt,b->shifted)));
 }
 
 E fold_pair(E left, E right, E coin, F inverse) {
@@ -39,9 +45,10 @@ E fold_pair(E left, E right, E coin, F inverse) {
   return scale(eadd(eadd(left,right),emul(coin,odd)),(PRIME+1)/2);
 }
 
-static E from_matrices(Commitment *trees, const Batch *b, unsigned index, F x) {
-  return deep_value(b,x,row(&trees[0].matrix,index),row(&trees[1].matrix,index),
-                 row(&trees[2].matrix,index));
+static E from_matrices_inv(Commitment *trees, const Batch *b, unsigned index, F x,
+                           E inv_z, E inv_shifted) {
+  return deep_value_inv(b,x,row(&trees[0].matrix,index),row(&trees[1].matrix,index),
+                        row(&trees[2].matrix,index),inv_z,inv_shifted);
 }
 
 /* Only the first eight coefficients are sent. Check the high part here
@@ -72,18 +79,46 @@ int fri_commit(Commitment *trees, unsigned n, Batch *batch, Coins *coins, Proof 
     F step = root_of(length), x = offset, inverse = finv(x), back = finv(step);
     Commitment *dst = trees+3+level;
     if (!matrix(&dst->matrix,half,3)) return -1;
-    for (i = 0; i < half; i++) {
-      E a, b;
-      if (!level) {
-        a = from_matrices(trees,batch,i,x);
-        b = from_matrices(trees,batch,i+half,fsub(0,x));
-      } else {
-        a = load_ext(row(&(dst-1)->matrix,i));
-        b = load_ext(row(&(dst-1)->matrix,i+half));
+    if (!level) {
+      size_t count = (size_t)2 * length;
+      E *inv = malloc(count * sizeof(E));
+      E *scratch = malloc(count * sizeof(E));
+      F scan = offset;
+      if (!inv || !scratch) {
+        free(inv);
+        free(scratch);
+        return -1;
       }
-      store_ext(row(&dst->matrix,i),fold_pair(a,b,coin,inverse));
-      x = fmul(x,step);
-      inverse = fmul(inverse,back);
+      for (i = 0; i < half; i++) {
+        E p0 = base(scan), p1 = base(fsub(0,scan));
+        inv[4*i+0] = esub(p0,batch->z);
+        inv[4*i+1] = esub(p0,batch->shifted);
+        inv[4*i+2] = esub(p1,batch->z);
+        inv[4*i+3] = esub(p1,batch->shifted);
+        scan = fmul(scan,step);
+      }
+      if (!invert_batch(inv,scratch,(unsigned)count)) {
+        free(inv);
+        free(scratch);
+        return 0;
+      }
+      for (i = 0; i < half; i++) {
+        E a = from_matrices_inv(trees,batch,i,x,inv[4*i+0],inv[4*i+1]);
+        E b = from_matrices_inv(trees,batch,i+half,fsub(0,x),inv[4*i+2],inv[4*i+3]);
+        store_ext(row(&dst->matrix,i),fold_pair(a,b,coin,inverse));
+        x = fmul(x,step);
+        inverse = fmul(inverse,back);
+      }
+      free(inv);
+      free(scratch);
+    } else {
+      for (i = 0; i < half; i++) {
+        E a = load_ext(row(&(dst-1)->matrix,i));
+        E b = load_ext(row(&(dst-1)->matrix,i+half));
+        store_ext(row(&dst->matrix,i),fold_pair(a,b,coin,inverse));
+        x = fmul(x,step);
+        inverse = fmul(inverse,back);
+      }
     }
     length = half;
     offset = fmul(offset,offset);

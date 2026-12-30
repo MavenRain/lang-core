@@ -17,7 +17,7 @@ def deriveAppId : Text -> Int := fun (slug : Text) => intAdd 1279475712 (intAdd 
 
 def renderMainC : Text -> Text := fun (slug : Text) => (fun (magics : Prod Text Text) => "#include \"cli.h\"\n#include \"core_config.h\"\n\nstatic const CoreConfig config = \{\n  \"{slug}\",\n  \"0.1.0\",\n  {intToText (deriveAppId slug)}u,\n  \"{slug}.db\",\n  \"{slug}-check-v1\",\n  \"{slug}-store-v1\",\n  \"{slug}-run-v1\",\n  \"{slug}-prove-v1\",\n  \"{slug}-prove-v2\",\n  \"{slug}-verify-v1\",\n  \"{slug}-verify-v2\",\n  \"{slug}/FRI1\",\n  \"{slug}/WHR1\",\n  \"{first magics}\",\n  \"{second magics}\",\n  NULL,\n  NULL\n};\n\nint main(int argc, char **argv) \{\n  return core_cli_main(&config, argc, argv);\n}\n") (proofMagics slug)
 
-def renderMakefile : Text -> Text -> Text := fun (slug corePath : Text) => "LANG_CORE ?= {corePath}\nSRCS = src/main.c\n\ninclude $(LANG_CORE)/core.mk\n\n.PHONY: all check check-fast check-full clean\n\nall: $(BUILD)/langc\n\n$(BUILD):\n\tmkdir -p $@\n\n$(BUILD)/langc: $(SRCS) $(CORE_LIBS) Makefile | $(BUILD)\n\t$(TCC) $(CFLAGS) $(CORE_INC) -o $@ $(SRCS) $(CORE_LDFLAGS)\n\ncheck: check-fast\n\ncheck-fast: $(BUILD)/langc\n\t$(BUILD)/langc --version\n\t$(BUILD)/langc check --manifest test/fixtures/manifest.txt\n\ncheck-full: check-fast\n\t$(BUILD)/langc run test/fixtures/smoke.lang flipped\n\t$(BUILD)/langc prove test/fixtures/smoke.lang $(BUILD)/smoke.proof flipped\n\t$(BUILD)/langc verify test/fixtures/smoke.lang $(BUILD)/smoke.proof flipped\n\trm -f $(BUILD)/smoke.proof\n\nclean:\n\trm -rf $(BUILD)\n"
+def renderMakefile : Text -> Text -> Text := fun (slug corePath : Text) => "LANG_CORE ?= {corePath}\nSRCS = src/main.c\n\ninclude $(LANG_CORE)/core.mk\n\n.PHONY: all release check check-fast check-full clean\n\nall: $(BUILD)/langc\n\nrelease: $(BUILD)/langc-fast\n\n$(BUILD):\n\tmkdir -p $@\n\n$(BUILD)/langc: $(SRCS) $(CORE_LIBS) Makefile | $(BUILD)\n\t$(TCC) $(CFLAGS) $(CORE_INC) -o $@ $(SRCS) $(CORE_LDFLAGS)\n\n$(BUILD)/langc-fast: $(SRCS) $(CORE_FAST_LIBS) Makefile | $(BUILD)\n\t$(CLANG) $(CLANG_FAST_CFLAGS) $(CORE_INC) -o $@ $(SRCS) $(CORE_FAST_LDFLAGS)\n\ncheck: check-fast\n\ncheck-fast: $(BUILD)/langc\n\t$(BUILD)/langc --version\n\t$(BUILD)/langc check --manifest test/fixtures/manifest.txt\n\ncheck-full: check-fast\n\t$(BUILD)/langc run test/fixtures/smoke.lang flipped\n\t$(BUILD)/langc prove test/fixtures/smoke.lang $(BUILD)/smoke.proof flipped\n\t$(BUILD)/langc verify test/fixtures/smoke.lang $(BUILD)/smoke.proof flipped\n\trm -f $(BUILD)/smoke.proof\n\nclean:\n\trm -rf $(BUILD)\n"
 
 def renderSmoke : Text := "-- Starter cubical and F1 program.\ndef Bit : Type := quot (cell \{z, o}) by Tags\ndef zero : Bit := make Bit z\ndef one : Bit := make Bit o\ndef flip : Bit -> Bit := fold Bit Bit \{z => one, o => zero}\ndef flipped : Bit := flip zero\ndef test lawFlip : Path Bit (flip (flip zero)) zero := refl\n"
 
@@ -35,15 +35,17 @@ def renderLlmsTxt : Text -> Text := fun (slug : Text) => "# {slug}-lang\n\n> Cub
 
 def renderServerJson : Text -> Text := fun (slug : Text) => "\{\n  \"name\": \"{slug}-lang\",\n  \"version\": \"0.1.0\",\n  \"transport\": \"stdio\",\n  \"command\": \"build/langc\",\n  \"args\": [\"mcp\"]\n}\n"
 
-def renderFunding : Text -> Text := fun (slug : Text) => "# Funding metadata for {slug}-lang\ngithub: []\n"
-
 def renderAiDonate : Text -> Text := fun (slug : Text) => "\{\n  \"schema\": \"ai-donate-v1\",\n  \"project\": \"{slug}-lang\",\n  \"status\": \"template\"\n}\n"
 
 def renderGitignore : Text := "build/\n*.o\n*.db\n*.db-journal\n*.db-wal\n*.db-shm\n.DS_Store\n"
 
-def targetDirs : Text -> List Text := fun (root : Text) => (["{root}/src", "{root}/test/fixtures", "{root}/.github", "{root}/.well-known"])
+def targetDirs : Text -> List Text := fun (root : Text) => (["{root}/src", "{root}/test/fixtures", "{root}/.well-known"])
 
-def scaffoldFiles : Text -> Text -> List (Prod Text Text) := fun (slug corePath : Text) => ([pair "src/main.c" (renderMainC slug), pair "Makefile" (renderMakefile slug corePath), pair "test/fixtures/smoke.lang" renderSmoke, pair "test/fixtures/bad_path.lang" renderBadPath, pair "test/fixtures/manifest.txt" renderManifest, pair "README.md" (renderReadme slug), pair "AGENTS.md" (renderAgents slug), pair "SKILL.md" (renderSkill slug), pair "llms.txt" (renderLlmsTxt slug), pair "server.json" (renderServerJson slug), pair ".github/FUNDING.yml" (renderFunding slug), pair ".well-known/ai-donate.json" (renderAiDonate slug), pair ".gitignore" renderGitignore])
+def scaffoldFiles : Text -> Text -> List (Prod Text Text) := fun (slug corePath : Text) => ([pair "src/main.c" (renderMainC slug), pair "Makefile" (renderMakefile slug corePath), pair "test/fixtures/smoke.lang" renderSmoke, pair "test/fixtures/bad_path.lang" renderBadPath, pair "test/fixtures/manifest.txt" renderManifest, pair "README.md" (renderReadme slug), pair "AGENTS.md" (renderAgents slug), pair "SKILL.md" (renderSkill slug), pair "llms.txt" (renderLlmsTxt slug), pair "server.json" (renderServerJson slug), pair ".well-known/ai-donate.json" (renderAiDonate slug), pair ".gitignore" renderGitignore])
+
+def hasScaffoldPath : Text -> Text -> Bool := fun (slug rel : Text) => fold (fun (item : Prod Text Text) (acc : Bool) => boolOr (textEq (first item) rel) acc) false (scaffoldFiles slug "../lang-core")
+
+def hasReleaseTarget : Text -> Bool := fun (slug : Text) => option false (fun (_ : Nat) => true) (textFind "release:" (renderMakefile slug "../lang-core"))
 
 def sayLine : Text -> Script Unit := fun (t : Text) => scriptBind (Result StdioErr Unit) Unit (writeStdout (textToBytes "{t}\n")) (fun (_ : Result StdioErr Unit) => scriptPure Unit unit)
 
@@ -70,3 +72,5 @@ def lawValidateSlug : Path (Prod (Option Text) (Option Text)) (pair (validateSlu
 def lawProofMagics : Path (Prod Text Text) (proofMagics "demo") (pair "DEF1" "DEW1") := refl
 
 def lawTargetPaths : Path (Prod (Option FsPath) (Option FsPath)) (pair (targetFile "/tmp/demo-lang" "src/main.c") (targetFile "/tmp/demo-lang" "Makefile")) (pair (fsPath b"/tmp/demo-lang/src/main.c") (fsPath b"/tmp/demo-lang/Makefile")) := refl
+
+def lawScaffoldContract : Path (Prod Bool Bool) (pair (hasScaffoldPath "demo" ".github/FUNDING.yml") (hasReleaseTarget "demo")) (pair false true) := refl
